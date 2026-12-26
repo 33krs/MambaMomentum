@@ -4,6 +4,9 @@ import { Link, useNavigate } from "react-router-dom";
 
 import { register } from "../api/auth";
 import { useAuth } from "../context/AuthContext";
+import AccessLayout from "../components/AccessLayout";
+import Button from "../components/ui/Button";
+import Field from "../components/ui/Field";
 
 export default function RegisterPage() {
   const { login } = useAuth();
@@ -31,59 +34,53 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 dark:bg-slate-950">
-      <div className="w-full max-w-sm rounded-xl border border-slate-200 bg-white p-8 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-        <h1 className="text-center text-2xl font-bold text-brand-700 dark:text-brand-400">Crear cuenta</h1>
-        <p className="mt-1 text-center text-sm text-slate-500 dark:text-slate-400">
-          Empieza a registrar tu productividad y entrenamiento
-        </p>
-        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Nombre completo</label>
-            <input
-              type="text"
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Email</label>
-            <input
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Contraseña</label>
-            <input
-              type="password"
-              required
-              minLength={8}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-            />
-          </div>
-          {error && <p className="text-sm text-red-600">{error}</p>}
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="w-full rounded-md bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-60"
-          >
-            {isSubmitting ? "Creando cuenta…" : "Registrarse"}
-          </button>
-        </form>
-        <p className="mt-4 text-center text-sm text-slate-500 dark:text-slate-400">
+    <AccessLayout
+      title="Crear cuenta"
+      description="Empieza a registrar tu productividad y entrenamiento"
+      footer={
+        <>
           ¿Ya tienes cuenta?{" "}
-          <Link to="/login" className="font-medium text-brand-600 hover:underline dark:text-brand-400">
+          <Link to="/login" className="inline-flex min-h-11 items-center font-semibold text-accent underline decoration-1 underline-offset-4">
             Inicia sesión
           </Link>
-        </p>
-      </div>
-    </div>
+        </>
+      }
+    >
+      <form onSubmit={handleSubmit} className="mt-8 space-y-5" aria-label="Crear cuenta">
+        <Field
+          label="Nombre completo"
+          name="fullName"
+          autoComplete="name"
+          value={fullName}
+          onChange={(e) => setFullName(e.target.value)}
+          hint="Opcional."
+        />
+        <Field
+          label="Email"
+          name="email"
+          type="email"
+          autoComplete="email"
+          required
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+        />
+        <Field
+          label="Contraseña"
+          name="password"
+          type="password"
+          autoComplete="new-password"
+          required
+          minLength={8}
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          hint="Mínimo 8 caracteres."
+        />
+        {error && <p role="alert" className="rounded-lg border border-danger p-3 text-sm font-medium text-danger">{error}</p>}
+        <Button type="submit" isLoading={isSubmitting} className="w-full">
+          {isSubmitting ? "Creando cuenta…" : "Registrarse"}
+        </Button>
+        <p role="status" className="sr-only">{isSubmitting ? "Creando cuenta…" : ""}</p>
+      </form>
+    </AccessLayout>
   );
 }
