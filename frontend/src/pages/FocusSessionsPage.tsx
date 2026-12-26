@@ -1,3 +1,4 @@
+import { localDateValue } from "../utils/calendar";
 import axios from "axios";
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -10,16 +11,12 @@ import type { FocusSession } from "../types";
 const inputClass =
   "rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100";
 
-function todayInputValue(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
 export default function FocusSessionsPage() {
   const { categories, addCategory, renameCategory, removeCategory } = useCategories();
   const [sessions, setSessions] = useState<FocusSession[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [category, setCategory] = useState(categories[0]);
-  const [date, setDate] = useState(todayInputValue());
+  const [date, setDate] = useState(() => localDateValue());
   const [minutes, setMinutes] = useState(25);
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);

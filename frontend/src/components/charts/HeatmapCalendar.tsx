@@ -1,3 +1,4 @@
+import { localDateValue } from "../../utils/calendar";
 import { useMemo } from "react";
 
 import type { HeatmapPoint } from "../../types";
@@ -7,7 +8,6 @@ interface HeatmapCalendarProps {
   weeksToShow?: number;
 }
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 function intensityClass(minutes: number, max: number): string {
   if (minutes <= 0) return "bg-slate-100 dark:bg-slate-800";
@@ -27,16 +27,17 @@ export default function HeatmapCalendar({ points, weeksToShow = 26 }: HeatmapCal
   const { weeks, max, avgPerDay } = useMemo(() => {
     const totalsByDate = new Map(points.map((point) => [point.date, point]));
     const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
     const totalDays = weeksToShow * 7;
-    const startOffset = (today.getDay() + 6) % 7; // align to Monday-start weeks
-    const start = new Date(today.getTime() - (totalDays - 1 + startOffset) * DAY_MS);
+    const cursor = new Date(today);
+    cursor.setHours(12, 0, 0, 0);
+    cursor.setDate(cursor.getDate() - totalDays + 1);
+    const padding = (cursor.getDay() + 6) % 7;
+    cursor.setDate(cursor.getDate() - padding);
 
     const days: { date: string; value: number; trained: boolean }[] = [];
-    for (let i = 0; i < totalDays + startOffset + 1; i++) {
-      const d = new Date(start.getTime() + i * DAY_MS);
-      const key = d.toISOString().slice(0, 10);
+    for (let i = 0; i < totalDays + padding; i++) {
+      const key = localDateValue(cursor);
+      cursor.setDate(cursor.getDate() + 1);
       const point = totalsByDate.get(key);
       days.push({ date: key, value: point?.value ?? 0, trained: point?.trained ?? false });
     }
