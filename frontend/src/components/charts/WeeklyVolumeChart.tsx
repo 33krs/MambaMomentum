@@ -8,22 +8,18 @@ import {
   YAxis,
 } from "recharts";
 
-import { useTheme } from "../../context/ThemeContext";
+import { dateFromValue } from "../../utils/calendar";
 import type { VolumePoint } from "../../types";
 
 export default function WeeklyVolumeChart({ data }: { data: VolumePoint[] }) {
-  const { theme } = useTheme();
-  const gridColor = theme === "dark" ? "#334155" : "#e2e8f0";
-  const axisColor = theme === "dark" ? "#94a3b8" : "#64748b";
-  const barColor = theme === "dark" ? "#a5b4fc" : "#6366f1";
   const tooltipStyle = {
-    backgroundColor: theme === "dark" ? "#1e293b" : "#fff",
+    backgroundColor: "var(--surface)",
     border: "none",
-    color: theme === "dark" ? "#f1f5f9" : "#0f172a",
+    color: "var(--ink)",
   };
 
   const chartData = data.map((point) => ({
-    week: new Date(point.period_start).toLocaleDateString("es-ES", {
+    week: dateFromValue(point.period_start).toLocaleDateString("es-ES", {
       day: "2-digit",
       month: "2-digit",
     }),
@@ -33,11 +29,11 @@ export default function WeeklyVolumeChart({ data }: { data: VolumePoint[] }) {
   return (
     <ResponsiveContainer width="100%" height={280}>
       <BarChart data={chartData} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
-        <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
-        <XAxis dataKey="week" tick={{ fontSize: 12, fill: axisColor }} />
-        <YAxis tick={{ fontSize: 12, fill: axisColor }} />
-        <Tooltip contentStyle={tooltipStyle} />
-        <Bar dataKey="series" fill={barColor} radius={[4, 4, 0, 0]} name="Series totales" />
+        <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" />
+        <XAxis dataKey="week" tick={{ fontSize: 12, fill: "var(--muted)" }} />
+        <YAxis tick={{ fontSize: 12, fill: "var(--muted)" }} />
+        <Tooltip itemStyle={{ color: "var(--ink)" }} contentStyle={tooltipStyle} />
+        <Bar dataKey="series" fill="var(--training)" radius={[4, 4, 0, 0]} name="Series totales" />
       </BarChart>
     </ResponsiveContainer>
   );

@@ -1,3 +1,4 @@
+import { localDateValue } from "../utils/calendar";
 import axios from "axios";
 import { useEffect, useState, type FormEvent } from "react";
 
@@ -10,16 +11,12 @@ import type { FocusSession } from "../types";
 const inputClass =
   "rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100";
 
-function todayInputValue(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
 export default function FocusSessionsPage() {
   const { categories, addCategory, renameCategory, removeCategory } = useCategories();
   const [sessions, setSessions] = useState<FocusSession[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [category, setCategory] = useState(categories[0]);
-  const [date, setDate] = useState(todayInputValue());
+  const [date, setDate] = useState(() => localDateValue());
   const [minutes, setMinutes] = useState(25);
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -158,7 +155,7 @@ export default function FocusSessionsPage() {
                 <button
                   onClick={() => removeCategory(c)}
                   disabled={categories.length <= 1}
-                  className="text-brand-500 hover:text-red-600 disabled:opacity-40 dark:text-brand-400"
+                  className="text-brand-500 hover:text-danger disabled:opacity-40 dark:text-brand-400"
                   title="Eliminar"
                 >
                   ×
@@ -217,7 +214,7 @@ export default function FocusSessionsPage() {
             />
           </div>
           <div className="sm:col-span-2 lg:col-span-4">
-            {error && <p className="mb-2 text-sm text-red-600">{error}</p>}
+            {error && <p className="mb-2 text-sm text-danger">{error}</p>}
             <button
               type="submit"
               className="rounded-md bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
@@ -261,7 +258,7 @@ export default function FocusSessionsPage() {
                     <td className="py-2 pr-4 text-right">
                       <button
                         onClick={() => handleDelete(session.id)}
-                        className="text-xs font-medium text-red-600 hover:underline"
+                        className="text-xs font-medium text-danger hover:underline"
                       >
                         Eliminar
                       </button>

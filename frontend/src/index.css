@@ -2,8 +2,66 @@
 @tailwind components;
 @tailwind utilities;
 
+@font-face {
+  font-family: Archivo;
+  src: url("/fonts/Archivo.woff2") format("woff2");
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+}
+
 @layer base {
-  html { @apply bg-slate-50 dark:bg-slate-950; }
-  body { @apply min-w-80 bg-slate-50 font-sans text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100; }
-  button, input, select { @apply focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-950; }
+  :root {
+    color-scheme: light;
+    --canvas: #e9eeea;
+    --surface: #fff;
+    --ink: #1e2a24;
+    --muted: #55635b;
+    --line: #cad6ce;
+    --accent: #17704a;
+    --accent-soft: #d5f3e2;
+    --on-accent: #fff;
+    --danger: #ac2525;
+    --training: #b86a12;
+  }
+
+  :root.dark {
+    color-scheme: dark;
+    --canvas: #26302b;
+    --surface: #2c3931;
+    --ink: #e9eeea;
+    --muted: #a9b8af;
+    --line: #495b50;
+    --accent: #5fc792;
+    --accent-soft: #103923;
+    --on-accent: #08251a;
+    --danger: #ffa7a7;
+    --training: #eba84a;
+  }
+
+  html { @apply bg-canvas text-ink; }
+  body { @apply min-w-80 font-sans antialiased; }
+  h1, h2 { text-wrap: balance; }
+  ::selection { @apply bg-accent text-on-accent; }
+  input, textarea, select { @apply bg-surface caret-accent; }
+  input::placeholder, textarea::placeholder { color: var(--muted); }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      transition-duration: 0s !important;
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+    }
+  }
+}
+
+@layer components {
+  .timer-digits {
+    font-stretch: 118%;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.025em;
+  }
 }

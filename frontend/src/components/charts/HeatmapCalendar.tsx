@@ -1,21 +1,20 @@
 import { useMemo } from "react";
 
 import type { HeatmapPoint } from "../../types";
+import { localDateValue } from "../../utils/calendar";
 
 interface HeatmapCalendarProps {
   points: HeatmapPoint[];
   weeksToShow?: number;
 }
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
 function intensityClass(minutes: number, max: number): string {
   if (minutes <= 0) return "bg-slate-100 dark:bg-slate-800";
   const ratio = max > 0 ? minutes / max : 0;
-  if (ratio > 0.75) return "bg-brand-700";
-  if (ratio > 0.5) return "bg-brand-600";
+  if (ratio > 0.75) return "bg-brand-700 dark:bg-brand-200";
+  if (ratio > 0.5) return "bg-brand-600 dark:bg-brand-400";
   if (ratio > 0.25) return "bg-brand-500";
-  return "bg-brand-100";
+  return "bg-brand-100 dark:bg-brand-800";
 }
 
 function formatDayLabel(dateKey: string): string {
@@ -26,17 +25,17 @@ function formatDayLabel(dateKey: string): string {
 export default function HeatmapCalendar({ points, weeksToShow = 26 }: HeatmapCalendarProps) {
   const { weeks, max, avgPerDay } = useMemo(() => {
     const totalsByDate = new Map(points.map((point) => [point.date, point]));
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
+    const cursor = new Date();
     const totalDays = weeksToShow * 7;
-    const startOffset = (today.getDay() + 6) % 7; // align to Monday-start weeks
-    const start = new Date(today.getTime() - (totalDays - 1 + startOffset) * DAY_MS);
+    cursor.setHours(12, 0, 0, 0);
+    cursor.setDate(cursor.getDate() - totalDays + 1);
+    const padding = (cursor.getDay() + 6) % 7;
+    cursor.setDate(cursor.getDate() - padding);
 
     const days: { date: string; value: number; trained: boolean }[] = [];
-    for (let i = 0; i < totalDays + startOffset + 1; i++) {
-      const d = new Date(start.getTime() + i * DAY_MS);
-      const key = d.toISOString().slice(0, 10);
+    for (let i = 0; i < totalDays + padding; i++) {
+      const key = localDateValue(cursor);
+      cursor.setDate(cursor.getDate() + 1);
       const point = totalsByDate.get(key);
       days.push({ date: key, value: point?.value ?? 0, trained: point?.trained ?? false });
     }
@@ -65,7 +64,7 @@ export default function HeatmapCalendar({ points, weeksToShow = 26 }: HeatmapCal
               <div
                 key={day.date}
                 title={`${formatDayLabel(day.date)}\n${day.value} min de concentración\n${
-                  day.trained ? "Entrenaste 💪" : "Sin entrenamiento"
+                  day.trained ? "Entrenaste" : "Sin entrenamiento"
                 }`}
                 className={`h-3.5 w-3.5 rounded-sm ${intensityClass(day.value, max)}`}
               />
@@ -73,7 +72,7 @@ export default function HeatmapCalendar({ points, weeksToShow = 26 }: HeatmapCal
           </div>
         ))}
       </div>
-      <p className="mt-3 text-xs text-slate-400 dark:text-slate-500">
+      <p className="mt-3 text-xs text-muted">
         Minutos de concentración por día · últimas {weeksToShow} semanas · promedio{" "}
         {avgPerDay.toFixed(1)} min/día
       </p>

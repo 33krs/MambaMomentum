@@ -9,7 +9,7 @@ import {
 } from "recharts";
 import type { TooltipProps } from "recharts";
 
-import { useTheme } from "../../context/ThemeContext";
+import { dateFromValue } from "../../utils/calendar";
 import type { TrendPoint } from "../../types";
 
 function TrendTooltip({ active, payload, label }: TooltipProps<number, string>) {
@@ -30,13 +30,9 @@ function TrendTooltip({ active, payload, label }: TooltipProps<number, string>) 
 }
 
 export default function TrendBarChart({ data }: { data: TrendPoint[] }) {
-  const { theme } = useTheme();
-  const gridColor = theme === "dark" ? "#334155" : "#e2e8f0";
-  const axisColor = theme === "dark" ? "#94a3b8" : "#64748b";
-  const barColor = theme === "dark" ? "#818cf8" : "#4f46e5";
 
   const chartData = data.map((point) => ({
-    week: new Date(point.period_start).toLocaleDateString("es-ES", {
+    week: dateFromValue(point.period_start).toLocaleDateString("es-ES", {
       day: "2-digit",
       month: "2-digit",
     }),
@@ -48,11 +44,11 @@ export default function TrendBarChart({ data }: { data: TrendPoint[] }) {
   return (
     <ResponsiveContainer width="100%" height={280}>
       <BarChart data={chartData} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
-        <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
-        <XAxis dataKey="week" tick={{ fontSize: 12, fill: axisColor }} />
-        <YAxis tick={{ fontSize: 12, fill: axisColor }} />
+        <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" />
+        <XAxis dataKey="week" tick={{ fontSize: 12, fill: "var(--muted)" }} />
+        <YAxis tick={{ fontSize: 12, fill: "var(--muted)" }} />
         <Tooltip content={<TrendTooltip />} />
-        <Bar dataKey="minutos" fill={barColor} radius={[4, 4, 0, 0]} name="Minutos de concentración" />
+        <Bar dataKey="minutos" fill="var(--accent)" radius={[4, 4, 0, 0]} name="Minutos de concentración" />
       </BarChart>
     </ResponsiveContainer>
   );

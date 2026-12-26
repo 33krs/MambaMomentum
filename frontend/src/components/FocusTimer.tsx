@@ -203,14 +203,14 @@ export default function FocusTimer({ onLogged }: { onLogged: () => void }) {
           <p className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
             {running ? (phase === "work" ? "Trabajando" : "Descansando") : "Listo para empezar"}
           </p>
-          <p className="text-4xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
+          <p className="timer-digits text-4xl font-bold text-ink">
             {formatTime(secondsLeft)}
           </p>
         </div>
       )}
 
       {mode === "stopwatch" && (
-        <p className="text-4xl font-bold tabular-nums text-slate-900 dark:text-slate-100">
+        <p className="timer-digits text-4xl font-bold text-ink">
           {formatTime(elapsedSeconds)}
         </p>
       )}
