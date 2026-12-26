@@ -1,13 +1,30 @@
+import LoadError from "../components/ui/LoadError";
 import axios from "axios";
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
 
 import { createTask, deleteTask, fetchBoard, moveTask, updateTask } from "../api/kanban";
-import Card from "../components/ui/Card";
+import KanbanTaskActions from "../components/KanbanTaskActions";
+import Button from "../components/ui/Button";
+import Field from "../components/ui/Field";
 import type { KanbanBoard, KanbanColumn, KanbanTask } from "../types";
 
-const smallInputClass = "rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm text-slate-900 shadow-sm outline-none transition focus:border-brand-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100";
+const smallInputClass = "min-h-11 rounded-lg border border-muted bg-surface px-3 py-2 text-base text-ink placeholder:text-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 const DEFAULT_TASK_COLOR = "#e2e8f0";
-const moveButtonClass = "rounded px-1.5 py-1 text-xs font-bold leading-none text-slate-700 hover:bg-slate-200 focus-visible:ring-2 focus-visible:ring-brand-500 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent dark:text-slate-200 dark:hover:bg-slate-700";
+const moveButtonClass = "inline-flex min-h-9 w-9 shrink-0 items-center justify-center rounded-md border border-current hover:bg-black/10 focus-visible:outline-current disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent";
+
+function taskForeground(background: string): string {
+  const channels = [1, 3, 5].map((offset) => {
+    const channel = parseInt(background.slice(offset, offset + 2), 16) / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance = channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+  return luminance > 0.179 ? "#000000" : "#ffffff";
+}
+
+function MoveIcon({ direction }: { direction: MoveDirection }) {
+  const paths = { prev: "m14 7-5 5 5 5", up: "m7 14 5-5 5 5", down: "m7 10 5 5 5-5", next: "m10 7 5 5-5 5" };
+  return <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={paths[direction]} /></svg>;
+}
 
 function apiErrorMessage(err: unknown, fallback: string): string {
   if (axios.isAxiosError(err) && typeof err.response?.data?.detail === "string") return err.response.data.detail;
@@ -66,7 +83,7 @@ function DropSlot({ slotKey, isActive, onSlotDragOver, onSlotDragLeave, onSlotDr
         event.stopPropagation();
         onSlotDrop(event);
       }}
-      className={`h-2 rounded-full transition-colors ${isActive ? "bg-brand-400 dark:bg-brand-500" : "bg-transparent"}`}
+      className={`h-2 rounded-full transition-colors ${isActive ? "bg-accent" : "bg-transparent"}`}
     />
   );
 }
@@ -106,6 +123,15 @@ function TaskCard({
   const [description, setDescription] = useState(task.description ?? "");
   const [color, setColor] = useState(task.background_color);
   const [error, setError] = useState<string | null>(null);
+
+  const actionsRef = useRef<HTMLButtonElement>(null);
+  const editTitleRef = useRef<HTMLInputElement>(null);
+  const wasEditing = useRef(false);
+  useEffect(() => {
+    if (isEditing) editTitleRef.current?.focus();
+    else if (wasEditing.current) actionsRef.current?.focus();
+    wasEditing.current = isEditing;
+  }, [isEditing]);
 
   const columnIndex = allColumns.findIndex((column) => column.id === task.column_id);
   const isFirstColumn = columnIndex <= 0;
@@ -173,6 +199,7 @@ function TaskCard({
     try {
       await deleteTask(task.id);
       const board = await fetchBoard();
+      document.getElementById(`kanban-add-${task.column_id}`)?.focus();
       onBoardChange(board);
     } catch (err) {
       setError(apiErrorMessage(err, "No se pudo eliminar la tarea"));
@@ -181,15 +208,21 @@ function TaskCard({
 
   return (
     <div
-      draggable
+      draggable={!isEditing}
       onDragStart={handleDragStart}
       data-testid={`task-${task.id}`}
-      style={{ backgroundColor: task.background_color }}
-      className="cursor-grab rounded-xl p-3 text-slate-800 shadow-sm active:cursor-grabbing"
+      style={{ backgroundColor: isEditing ? "var(--surface)" : task.background_color, color: isEditing ? "var(--ink)" : taskForeground(task.background_color) }}
+      className="min-w-0 cursor-grab rounded-xl p-4 active:cursor-grabbing"
     >
+      <div className="mb-3 flex items-start justify-between gap-3">
+        <h3 className="min-w-0 break-words pt-2 text-base font-semibold leading-snug [overflow-wrap:anywhere]">{task.title}</h3>
+        <KanbanTaskActions taskTitle={task.title} triggerRef={actionsRef} disabled={isEditing} onEdit={() => setIsEditing(true)} onDelete={handleDelete} />
+      </div>
       {isEditing ? (
         <form onSubmit={handleSave} className="space-y-2">
-          <input
+          <Field
+            ref={editTitleRef}
+            label="Título de la tarea"
             type="text"
             value={title}
             onChange={(event) => setTitle(event.target.value)}
@@ -197,32 +230,33 @@ function TaskCard({
             className={`w-full ${smallInputClass}`}
             aria-label="Título de la tarea"
           />
+          <label htmlFor={`task-description-${task.id}`} className="block text-sm font-semibold">Descripción de la tarea</label>
           <textarea
             value={description}
             onChange={(event) => setDescription(event.target.value)}
             rows={2}
+            id={`task-description-${task.id}`}
             placeholder="Descripción (opcional)"
             className={`w-full ${smallInputClass}`}
-            aria-label="Descripción de la tarea"
           />
-          <input
+          <Field
+            label="Color de la tarea"
+            className="!p-1"
             type="color"
             value={color}
             onChange={(event) => setColor(event.target.value)}
-            className="h-8 w-14 rounded border border-slate-300 dark:border-slate-700"
             aria-label="Color de la tarea"
           />
-          {error && <p className="text-xs text-red-600">{error}</p>}
-          <div className="flex gap-3 text-xs font-bold">
-            <button type="submit" className="text-brand-700">Guardar</button>
-            <button type="button" onClick={cancelEdit} className="text-slate-600">Cancelar</button>
+          {error && <p role="alert" className="text-sm">{error}</p>}
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit">Guardar</Button>
+            <Button variant="secondary" onClick={cancelEdit}>Cancelar</Button>
           </div>
         </form>
       ) : (
         <>
-          <p className="text-sm font-semibold text-slate-800">{task.title}</p>
-          {task.description && <p className="mt-1 text-xs text-slate-700">{task.description}</p>}
-          <div className="mt-2 flex gap-1" role="group" aria-label="Mover tarea">
+          {task.description && <p className="mb-4 whitespace-pre-wrap break-words text-sm leading-relaxed [overflow-wrap:anywhere]">{task.description}</p>}
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Mover tarea">
             <button
               type="button"
               ref={(el) => registerMoveButtonRef(task.id, "prev", el)}
@@ -231,7 +265,7 @@ function TaskCard({
               aria-label="Mover a la columna anterior"
               className={moveButtonClass}
             >
-              <span aria-hidden="true">◀</span>
+              <MoveIcon direction="prev" />
             </button>
             <button
               type="button"
@@ -241,7 +275,7 @@ function TaskCard({
               aria-label="Subir"
               className={moveButtonClass}
             >
-              <span aria-hidden="true">▲</span>
+              <MoveIcon direction="up" />
             </button>
             <button
               type="button"
@@ -251,7 +285,7 @@ function TaskCard({
               aria-label="Bajar"
               className={moveButtonClass}
             >
-              <span aria-hidden="true">▼</span>
+              <MoveIcon direction="down" />
             </button>
             <button
               type="button"
@@ -261,14 +295,10 @@ function TaskCard({
               aria-label="Mover a la columna siguiente"
               className={moveButtonClass}
             >
-              <span aria-hidden="true">▶</span>
+              <MoveIcon direction="next" />
             </button>
           </div>
-          <div className="mt-2 flex gap-3 text-xs font-bold text-slate-700">
-            <button type="button" onClick={() => setIsEditing(true)}>Editar</button>
-            <button type="button" onClick={handleDelete} className="text-red-700">Eliminar</button>
-          </div>
-          {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
+          {error && <p role="alert" className="mt-3 text-sm font-medium">{error}</p>}
         </>
       )}
     </div>
@@ -306,24 +336,28 @@ function AddTaskForm({ columnId, nextPosition, onBoardChange }: AddTaskFormProps
   }
 
   return (
-    <form onSubmit={handleSubmit} className="mt-3 flex flex-wrap items-center gap-2">
-      <input
+    <form onSubmit={handleSubmit} className="mt-4 space-y-3 border-t border-line pt-4">
+      <Field
+        id={`kanban-add-${columnId}`}
+        label="Nueva tarea"
         type="text"
         value={title}
         onChange={(event) => setTitle(event.target.value)}
         placeholder="Nueva tarea"
-        className={`min-w-0 flex-1 ${smallInputClass}`}
         aria-label="Título de la nueva tarea"
       />
-      <input
-        type="color"
-        value={color}
-        onChange={(event) => setColor(event.target.value)}
-        className="h-9 w-10 shrink-0 rounded border border-slate-300 dark:border-slate-700"
-        aria-label="Color de la nueva tarea"
-      />
-      <button type="submit" className="shrink-0 rounded-lg bg-brand-600 px-3 py-2 text-xs font-bold text-white hover:bg-brand-700">Añadir</button>
-      {error && <p className="w-full text-xs text-red-600">{error}</p>}
+      <div className="grid grid-cols-[4rem_minmax(0,1fr)] items-end gap-3">
+        <Field
+          label="Color"
+          className="!p-1"
+          type="color"
+          value={color}
+          onChange={(event) => setColor(event.target.value)}
+          aria-label="Color de la nueva tarea"
+        />
+        <Button type="submit" variant="secondary" className="flex-1">Añadir</Button>
+      </div>
+      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
     </form>
   );
 }
@@ -378,7 +412,7 @@ function KanbanColumnView({
   }
 
   return (
-    <div
+    <section
       data-testid={`column-${column.key}`}
       onDragOver={(event) => {
         event.preventDefault();
@@ -386,12 +420,13 @@ function KanbanColumnView({
       }}
       onDragLeave={() => setDragOverColumnId(dragOverColumnId === column.id ? null : dragOverColumnId)}
       onDrop={(event) => dropAtIndex(column.tasks.length, event)}
-      className={`flex min-w-0 flex-col rounded-2xl border p-3 transition-colors ${dragOverColumnId === column.id ? "border-brand-400 bg-brand-50/60 dark:bg-brand-900/10" : "border-slate-200 dark:border-slate-800"}`}
+      aria-label={column.name}
+      className={`min-w-0 border-t-2 pt-4 transition-colors ${dragOverColumnId === column.id ? "border-accent bg-accent-soft" : "border-line"}`}
     >
-      <h3 className="mb-3 flex items-center justify-between text-sm font-bold uppercase tracking-wide text-slate-700 dark:text-slate-200">
+      <h2 className="mb-3 flex items-center justify-between gap-3 text-base font-semibold text-ink">
         <span>{column.name}</span>
-        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-500 dark:bg-slate-800 dark:text-slate-400">{column.tasks.length}</span>
-      </h3>
+        <span aria-label={`${column.tasks.length} tareas`} className="text-sm tabular-nums text-muted">{column.tasks.length}</span>
+      </h2>
       <div className="flex flex-col gap-2">
         <DropSlot
           slotKey={`${column.id}:0`}
@@ -422,9 +457,10 @@ function KanbanColumnView({
           </div>
         ))}
       </div>
-      {moveError && <p className="mt-2 text-xs text-red-600">{moveError}</p>}
+      {column.tasks.length === 0 && <p className="py-6 text-sm leading-relaxed text-muted">Sin tareas. Añade una o mueve una desde otra columna.</p>}
+      {moveError && <p role="alert" className="mt-2 text-sm text-danger">{moveError}</p>}
       <AddTaskForm columnId={column.id} nextPosition={column.tasks.length} onBoardChange={onBoardChange} />
-    </div>
+    </section>
   );
 }
 
@@ -485,25 +521,24 @@ export default function KanbanPage() {
 
   return (
     <div className="space-y-6 pb-8">
-      <header className="rounded-2xl bg-gradient-to-br from-brand-600 to-brand-800 px-6 py-8 text-white shadow-lg">
-        <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-100">Productividad</p>
-        <h1 className="mt-2 text-3xl font-bold tracking-tight">Kanban</h1>
-        <p className="mt-2 max-w-xl text-sm text-brand-100">Organiza tus tareas y arrástralas entre columnas.</p>
+      <header className="space-y-3">
+        <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Kanban</h1>
+        <p className="max-w-2xl text-base leading-relaxed text-muted">Arrastra las tareas o usa las flechas de cada una para moverlas.</p>
       </header>
 
       <div role="status" aria-live="polite" className="sr-only">{announcement}</div>
 
-      <Card title="Tablero">
+      <section aria-label="Tablero" aria-busy={isLoading}>
         {isLoading ? (
-          <p className="text-slate-500">Cargando…</p>
+          <p role="status" className="text-muted">Cargando tablero…</p>
         ) : loadError ? (
-          <p className="text-sm text-red-600">{loadError}</p>
+          <LoadError message={loadError} onRetry={loadData} />
         ) : (
           <>
-            <p className="mb-3 text-xs text-slate-500 dark:text-slate-400">
-              Arrastrá las tarjetas o usá los botones ◀▲▼▶ de cada tarjeta para moverlas entre columnas.
+            <p className="sr-only">
+              Usa Tab para recorrer los controles y Enter para activarlos. Las flechas izquierda y derecha cambian de columna; arriba y abajo cambian el orden.
             </p>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
+            <div className="grid grid-cols-1 items-start gap-x-6 gap-y-8 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
               {columns.map((column) => (
                 <KanbanColumnView
                   key={column.id}
@@ -522,7 +557,7 @@ export default function KanbanPage() {
             </div>
           </>
         )}
-      </Card>
+      </section>
     </div>
   );
 }

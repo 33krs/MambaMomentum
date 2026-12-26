@@ -18,7 +18,7 @@ const HabitsPage = lazy(() => import("./pages/HabitsPage"));
 export function RouteLoadingFallback() {
   return (
     <div className="flex min-h-48 items-center justify-center" role="status" aria-live="polite">
-      <p className="text-slate-500 dark:text-slate-400">Cargando contenido…</p>
+      <p className="text-muted">Cargando contenido…</p>
     </div>
   );
 }

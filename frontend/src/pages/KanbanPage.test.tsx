@@ -170,10 +170,12 @@ describe("KanbanPage", () => {
     renderPage();
     await screen.findByText("Tarea A");
 
-    fireEvent.click(screen.getByRole("button", { name: "Eliminar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Acciones de Tarea A" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Eliminar" }));
 
     await waitFor(() => expect(mockedApi.deleteTask).toHaveBeenCalledWith(100));
     await waitFor(() => expect(screen.queryByText("Tarea A")).not.toBeInTheDocument());
+    expect(within(screen.getByTestId("column-todo")).getByRole("textbox", { name: "Título de la nueva tarea" })).toHaveFocus();
   });
 
   it("moves a task via native drag-and-drop and calls moveTask with the expected destination", async () => {
@@ -282,5 +284,141 @@ describe("KanbanPage", () => {
     });
     expect(screen.getByRole("status").textContent).toContain("En curso");
     expect(screen.getByRole("status").textContent).toContain("posición 1 de 1");
+  });
+});
+
+
+describe("Kanban task actions", () => {
+  it("opens an accessible keyboard menu, cycles actions and restores focus on Escape", async () => {
+    mockedApi.fetchBoard.mockResolvedValueOnce(makeBoard());
+    renderPage();
+    const trigger = await screen.findByRole("button", { name: "Acciones de Tarea A" });
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    fireEvent.keyDown(trigger, { key: "ArrowDown" });
+    const edit = screen.getByRole("menuitem", { name: "Editar" });
+    expect(edit).toHaveFocus();
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    fireEvent.keyDown(edit, { key: "ArrowDown" });
+    expect(screen.getByRole("menuitem", { name: "Eliminar" })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+    expect(mockedApi.updateTask).not.toHaveBeenCalled();
+    expect(mockedApi.deleteTask).not.toHaveBeenCalled();
+  });
+
+  it("closes on a second click and keeps menu actions mounted through mouse down", async () => {
+    mockedApi.fetchBoard.mockResolvedValueOnce(makeBoard());
+    renderPage();
+    const trigger = await screen.findByRole("button", { name: "Acciones de Tarea A" });
+    fireEvent.click(trigger);
+    const edit = screen.getByRole("menuitem", { name: "Editar" });
+    if (fireEvent.mouseDown(trigger)) fireEvent.blur(edit, { relatedTarget: trigger });
+    fireEvent.click(trigger);
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+
+    fireEvent.click(trigger);
+    const action = screen.getByRole("menuitem", { name: "Editar" });
+    if (fireEvent.mouseDown(action)) fireEvent.blur(action, { relatedTarget: null });
+    fireEvent.click(action);
+    expect(screen.getByLabelText("Título de la tarea")).toHaveFocus();
+  });
+
+  it("positions the menu above a bottom-edge trigger and inside the viewport", async () => {
+    mockedApi.fetchBoard.mockResolvedValueOnce(makeBoard());
+    const bounds = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute("aria-haspopup") === "menu"
+        ? new DOMRect(window.innerWidth - 24, window.innerHeight - 40, 40, 40)
+        : new DOMRect(0, 0, 176, 98);
+    });
+    try {
+      renderPage();
+      fireEvent.click(await screen.findByRole("button", { name: "Acciones de Tarea A" }));
+      const menu = screen.getByRole("menu");
+      expect(menu.parentElement).toBe(document.body);
+      expect(Number.parseFloat(menu.style.left)).toBe(window.innerWidth - 176 - 8);
+      expect(Number.parseFloat(menu.style.top)).toBe(window.innerHeight - 40 - 98 - 4);
+    } finally {
+      bounds.mockRestore();
+    }
+  });
+
+  it("closes the menu on Tab without invoking an action", async () => {
+    mockedApi.fetchBoard.mockResolvedValueOnce(makeBoard());
+    renderPage();
+    const trigger = await screen.findByRole("button", { name: "Acciones de Tarea A" });
+    fireEvent.keyDown(trigger, { key: "ArrowUp" });
+    const remove = screen.getByRole("menuitem", { name: "Eliminar" });
+    expect(remove).toHaveFocus();
+    fireEvent.keyDown(remove, { key: "Tab" });
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+    expect(mockedApi.deleteTask).not.toHaveBeenCalled();
+  });
+
+  it("dismisses the menu on outside pointer interaction", async () => {
+    mockedApi.fetchBoard.mockResolvedValueOnce(makeBoard());
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Acciones de Tarea A" }));
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    fireEvent.pointerDown(screen.getByRole("heading", { name: "Kanban" }));
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  });
+
+  it("retains edit save payload and restores focus after cancelling and saving", async () => {
+    mockedApi.fetchBoard.mockResolvedValueOnce(makeBoard());
+    const updated = makeBoard();
+    updated.columns[0].tasks[0].title = "Updated task";
+    mockedApi.updateTask.mockResolvedValueOnce(updated);
+    renderPage();
+    const trigger = await screen.findByRole("button", { name: "Acciones de Tarea A" });
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Editar" }));
+    expect(screen.getByRole("textbox", { name: "Título de la tarea" })).toHaveFocus();
+    fireEvent.change(screen.getByRole("textbox", { name: "Título de la tarea" }), { target: { value: "Unsaved" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(trigger).toHaveFocus();
+    expect(mockedApi.updateTask).not.toHaveBeenCalled();
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Editar" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Título de la tarea" }), { target: { value: " Updated task " } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(mockedApi.updateTask).toHaveBeenCalledWith(100, {
+      title: "Updated task", description: null, background_color: "#e2e8f0",
+    }));
+    expect(await screen.findByRole("button", { name: "Acciones de Updated task" })).toHaveFocus();
+  });
+
+  it("keeps readable foregrounds on user-selected dark and light task colors", async () => {
+    const board = makeMultiTaskBoard();
+    board.columns[0].tasks[0].background_color = "#000000";
+    board.columns[0].tasks[1].background_color = "#ffffff";
+    mockedApi.fetchBoard.mockResolvedValueOnce(board);
+    renderPage();
+    await screen.findByText("Tarea A");
+    expect(screen.getByTestId("task-100")).toHaveStyle({ backgroundColor: "#000000", color: "#ffffff" });
+    expect(screen.getByTestId("task-101")).toHaveStyle({ backgroundColor: "#ffffff", color: "#000000" });
+  });
+
+  it("restores an enabled move button after crossing columns", async () => {
+    const before = makeBoard();
+    const after = makeBoard();
+    after.columns[1].tasks = [{ ...after.columns[0].tasks[0], column_id: 11 }];
+    after.columns[0].tasks = [];
+    mockedApi.fetchBoard.mockResolvedValueOnce(before);
+    mockedApi.moveTask.mockResolvedValueOnce(after);
+    renderPage();
+    await screen.findByText("Tarea A");
+    fireEvent.click(within(screen.getByTestId("task-100")).getByRole("button", { name: "Mover a la columna siguiente" }));
+    await waitFor(() => expect(within(screen.getByTestId("column-doing")).getByRole("button", { name: "Mover a la columna siguiente" })).toHaveFocus());
+  });
+
+  it("retains same-column drop-slot position correction", async () => {
+    mockedApi.fetchBoard.mockResolvedValueOnce(makeMultiTaskBoard());
+    mockedApi.moveTask.mockResolvedValueOnce(makeMultiTaskBoard());
+    renderPage();
+    await screen.findByText("Tarea A");
+    const dataTransfer = { getData: () => JSON.stringify({ taskId: 100, taskTitle: "Tarea A", sourceColumnId: 10 }) };
+    fireEvent.drop(screen.getByTestId("drop-slot-10:2"), { dataTransfer });
+    await waitFor(() => expect(mockedApi.moveTask).toHaveBeenCalledWith(100, { column_id: 10, position: 1 }));
   });
 });

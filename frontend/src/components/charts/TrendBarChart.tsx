@@ -44,11 +44,11 @@ export default function TrendBarChart({ data }: { data: TrendPoint[] }) {
   return (
     <ResponsiveContainer width="100%" height={280}>
       <BarChart data={chartData} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
-        <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" />
+        <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="var(--line)" />
         <XAxis dataKey="week" tick={{ fontSize: 12, fill: "var(--muted)" }} />
-        <YAxis tick={{ fontSize: 12, fill: "var(--muted)" }} />
+        <YAxis width={44} tick={{ fontSize: 12, fill: "var(--muted)" }} />
         <Tooltip content={<TrendTooltip />} />
-        <Bar dataKey="minutos" fill="var(--accent)" radius={[4, 4, 0, 0]} name="Minutos de concentración" />
+        <Bar isAnimationActive={false} dataKey="minutos" fill="var(--accent)" radius={[4, 4, 0, 0]} name="Minutos de concentración" />
       </BarChart>
     </ResponsiveContainer>
   );

@@ -1,10 +1,10 @@
+import LoadError from "../components/ui/LoadError";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { fetchFocusHeatmap, fetchFocusTrends, fetchSummary, fetchWorkoutVolume } from "../api/analytics";
-import HeatmapCalendar from "../components/charts/HeatmapCalendar";
-import Card from "../components/ui/Card";
-import StatCard from "../components/ui/StatCard";
+import ActivityTrail, { HISTORY_DAYS } from "../components/charts/ActivityTrail";
+import { localDateValue } from "../utils/calendar";
 import type { DashboardSummary, HeatmapPoint, TrendPoint, VolumePoint } from "../types";
 
 const TREND_PERIODS = [8, 12, 26];
@@ -14,90 +14,118 @@ const WeeklyVolumeChart = lazy(() => import("../components/charts/WeeklyVolumeCh
 export function ChartLoadingFallback() {
   return (
     <div className="flex h-[280px] items-center justify-center" role="status" aria-live="polite">
-      <p className="text-sm text-slate-500 dark:text-slate-400">Cargando gráfico…</p>
+      <p className="text-sm text-muted">Cargando gráfico…</p>
     </div>
   );
 }
 
+function FocusHistory({ weeks }: { weeks: number }) {
+  const [data, setData] = useState<TrendPoint[]>();
+  const [failed, setFailed] = useState(false);
+
+  function loadTrend() {
+    setFailed(false);
+    fetchFocusTrends(weeks).then(setData).catch(() => setFailed(true));
+  }
+
+  useEffect(loadTrend, [weeks]);
+
+  if (failed) return <LoadError message="No se pudo cargar la tendencia de concentración." onRetry={loadTrend} />;
+  if (!data) return <ChartLoadingFallback />;
+  if (!data.length) return <p className="text-muted">No hay sesiones de foco en este período.</p>;
+  return <TrendBarChart data={data} />;
+}
+
+interface PanelData {
+  summary: DashboardSummary;
+  points: HeatmapPoint[];
+  volume: VolumePoint[];
+}
+
 export default function DashboardPage() {
-  const [summary, setSummary] = useState<DashboardSummary | null>(null);
-  const [heatmap, setHeatmap] = useState<HeatmapPoint[]>([]);
-  const [trends, setTrends] = useState<TrendPoint[]>([]);
-  const [volume, setVolume] = useState<VolumePoint[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [data, setData] = useState<PanelData>();
+  const [failed, setFailed] = useState(false);
   const [trendWeeks, setTrendWeeks] = useState(12);
 
-  useEffect(() => {
-    Promise.all([fetchSummary(), fetchFocusHeatmap(182), fetchWorkoutVolume(12)])
-      .then(([summaryData, heatmapData, volumeData]) => {
-        setSummary(summaryData);
-        setHeatmap(heatmapData);
-        setVolume(volumeData);
-      })
-      .finally(() => setIsLoading(false));
-  }, []);
+  function loadPanel() {
+    setFailed(false);
+    Promise.all([fetchSummary(), fetchFocusHeatmap(HISTORY_DAYS), fetchWorkoutVolume(12)])
+      .then(([summary, points, volume]) => setData({ summary, points, volume }))
+      .catch(() => setFailed(true));
+  }
 
-  useEffect(() => {
-    fetchFocusTrends(trendWeeks).then(setTrends);
-  }, [trendWeeks]);
+  useEffect(loadPanel, []);
 
-  if (isLoading) return <p className="text-slate-500">Cargando panel…</p>;
+  if (failed) return <LoadError message="No se pudo cargar el panel." onRetry={loadPanel} />;
+  if (!data) return <p role="status" className="text-muted">Cargando panel…</p>;
 
-  const focusMinutes = summary?.focus_minutes_last_7_days ?? 0;
-  const workouts = summary?.workout_sessions_last_7_days ?? 0;
+  const { summary, points, volume } = data;
+  const now = new Date();
+  const today = localDateValue(now);
+  const activity = points.find(point => point.date === today);
+  const blocks = summary.focus_sessions_last_7_days;
+  const workouts = summary.workout_sessions_last_7_days;
+  const streak = summary.current_focus_streak_days;
 
   return (
-    <div className="space-y-6 pb-8">
-      <header className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-600 via-brand-700 to-slate-900 px-6 py-8 text-white shadow-xl sm:px-8">
-        <div className="absolute -right-10 -top-16 h-52 w-52 rounded-full bg-white/10 blur-2xl" aria-hidden="true" />
-        <div className="relative max-w-2xl">
-          <p className="text-xs font-bold uppercase tracking-[0.18em] text-brand-100">Tu semana en perspectiva</p>
-          <h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">Panel de control</h1>
-          <p className="mt-3 text-sm leading-6 text-brand-100">Un vistazo claro a tu concentración y entrenamiento de los últimos 7 días.</p>
-          <div className="mt-5 flex flex-wrap gap-3 text-sm">
-            <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1.5 font-semibold">{focusMinutes} min de foco</span>
-            <span className="rounded-full border border-white/20 bg-white/10 px-3 py-1.5 font-semibold">{workouts} entrenamientos</span>
+    <div className="space-y-8 pb-8">
+      <header className="flex flex-wrap items-center justify-between gap-5">
+        <div>
+          <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+            <h1 className="text-4xl font-bold tracking-tight sm:text-5xl">Hoy</h1>
+            <time dateTime={today} className="text-muted">
+              {now.toLocaleDateString("es-CL", { weekday: "long", day: "numeric", month: "long" })}
+            </time>
           </div>
-          <Link to="/habits" className="mt-6 inline-flex rounded-lg bg-white px-4 py-2 text-sm font-bold text-brand-700 shadow-sm transition hover:bg-brand-50 focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-2 focus:ring-offset-brand-700">
-            Abrir tracker de hábitos
-          </Link>
+          <p className="mt-3 text-base sm:text-lg">
+            <strong className="text-accent">{activity?.value ?? 0} min de foco</strong>
+            <span className="text-muted"> · {activity?.trained ? "Entrenaste hoy" : "Sin entrenamiento"}</span>
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-4 text-sm font-semibold">
+          <Link to="/habits" className="inline-flex min-h-11 items-center underline underline-offset-4">Ver hábitos</Link>
+          <Link to="/focus" className="rounded-lg bg-accent px-5 py-3 text-on-accent hover:brightness-110">Ir a concentración</Link>
         </div>
       </header>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="Minutos de concentración" value={String(focusMinutes)} hint="Últimos 7 días" />
-        <StatCard label="Bloques de concentración" value={String(summary?.focus_sessions_last_7_days ?? 0)} hint="Sesiones registradas" />
-        <StatCard label="Entrenamientos" value={String(workouts)} hint="Últimos 7 días" />
-        <StatCard label="Racha actual" value={`${summary?.current_focus_streak_days ?? 0} días`} hint="Días consecutivos" />
-      </div>
+      <ActivityTrail points={points} today={today} />
 
-      <Card title="Mapa de calor de concentración" className="overflow-hidden">
-        <p className="-mt-2 mb-5 text-sm text-slate-500 dark:text-slate-400">Cada bloque muestra cómo se distribuyó tu trabajo profundo.</p>
-        <HeatmapCalendar points={heatmap} weeksToShow={26} />
-      </Card>
+      <section className="flex flex-wrap items-baseline gap-x-7 gap-y-2 border-b border-line pb-6">
+        <h2 className="text-lg font-bold">Últimos 7 días</h2>
+        <p className="flex flex-wrap gap-x-5 gap-y-2 tabular-nums">
+          <span>{summary.focus_minutes_last_7_days} min</span>
+          <span>{blocks} {blocks === 1 ? "bloque" : "bloques"}</span>
+          <span>{workouts} {workouts === 1 ? "entrenamiento" : "entrenamientos"}</span>
+        </p>
+        <p className="font-semibold text-accent sm:ml-auto">{streak} {streak === 1 ? "día" : "días"} de racha</p>
+      </section>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Card title="Tendencia semanal de concentración">
-          <div className="mb-5 flex items-center justify-between gap-3">
-            <p className="text-sm text-slate-500 dark:text-slate-400">Evolución por semana</p>
-            <div className="flex rounded-xl bg-slate-100 p-1 dark:bg-slate-800" aria-label="Período de tendencia">
-              {TREND_PERIODS.map((weeks) => (
-                <button key={weeks} type="button" onClick={() => setTrendWeeks(weeks)} className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${trendWeeks === weeks ? "bg-white text-brand-700 shadow-sm dark:bg-slate-700 dark:text-brand-300" : "text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"}`}>
+      <div className="grid gap-10 lg:grid-cols-2">
+        <section className="min-w-0">
+          <div className="mb-5 flex min-h-11 flex-wrap items-center justify-between gap-3">
+            <h2 className="text-xl font-bold tracking-tight">Concentración semanal</h2>
+            <div role="group" aria-label="Período de tendencia" className="flex gap-1">
+              {TREND_PERIODS.map(weeks => (
+                <button key={weeks} aria-pressed={trendWeeks === weeks} onClick={() => setTrendWeeks(weeks)}
+                  className="min-h-11 rounded-lg px-3 text-sm text-muted hover:bg-surface aria-pressed:bg-surface aria-pressed:font-bold aria-pressed:text-accent">
                   {weeks} sem.
                 </button>
               ))}
             </div>
           </div>
           <Suspense fallback={<ChartLoadingFallback />}>
-            <TrendBarChart data={trends} />
+            <FocusHistory key={trendWeeks} weeks={trendWeeks} />
           </Suspense>
-        </Card>
-        <Card title="Series de entrenamiento semanal">
-          <p className="-mt-2 mb-5 text-sm text-slate-500 dark:text-slate-400">Volumen registrado en tus rutinas.</p>
+        </section>
+        <section className="min-w-0">
+          <div className="mb-5 flex min-h-11 flex-wrap items-center justify-between gap-3">
+            <h2 className="text-xl font-bold tracking-tight">Series de entrenamiento</h2>
+            <p className="text-sm text-muted">Últimas 12 semanas</p>
+          </div>
           <Suspense fallback={<ChartLoadingFallback />}>
-            <WeeklyVolumeChart data={volume} />
+            {volume.length ? <WeeklyVolumeChart data={volume} /> : <p className="text-muted">No hay series registradas en este período.</p>}
           </Suspense>
-        </Card>
+        </section>
       </div>
     </div>
   );

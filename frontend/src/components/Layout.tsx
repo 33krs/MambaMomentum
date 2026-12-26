@@ -17,7 +17,7 @@ export default function Layout({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-screen bg-canvas text-ink selection:bg-accent-soft selection:text-ink">
-      <a href="#main-content" onClick={() => main.current?.focus()} className="sr-only left-4 top-3 z-50 rounded-xl bg-accent px-4 py-3 font-semibold text-on-accent focus:not-sr-only focus:fixed focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent">
+      <a href="#main-content" onClick={() => main.current?.focus()} className="fixed -translate-y-[150%] left-4 top-3 z-50 rounded-xl bg-accent px-4 py-3 font-semibold text-on-accent focus:translate-y-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent">
         Saltar al contenido
       </a>
       <NavBar />
