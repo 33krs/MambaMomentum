@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
-import HeatmapCalendar from "../components/charts/HeatmapCalendar";
+import ActivityTrail from "../components/charts/ActivityTrail";
 import { CategoriesProvider } from "../context/CategoriesContext";
 import { dateFromValue, localDateValue } from "../utils/calendar";
 import FocusSessionsPage from "./FocusSessionsPage";
@@ -34,13 +34,10 @@ it.each(["2026-04-06", "2026-09-06", "2026-04-05", "2028-02-29", "2027-01-01"])(
     vi.setSystemTime(new Date(year, month - 1, day, 23, 59));
     expect(localDateValue()).toBe(date);
     expect(localDateValue(dateFromValue(date))).toBe(date);
-    render(<HeatmapCalendar weeksToShow={1} points={[{ date, value: 70, trained: false }]} />);
-    const days = screen.getAllByTitle(/min de concentración/);
-    expect(days[days.length - 1].title).toContain("70 min");
-    expect(days.filter(cell => cell.title.includes("70 min"))).toHaveLength(1);
-    expect(days.length).toBeGreaterThanOrEqual(7);
-    expect(days.length).toBeLessThanOrEqual(13);
-    expect(new Set(days.map(cell => cell.title)).size).toBe(days.length);
-    expect(screen.getByText(/10\.0 min\/día/)).toBeVisible();
+    render(<ActivityTrail today={localDateValue()} points={[{ date, value: 70, trained: false }]} />);
+    const days = screen.getAllByRole("button", { name: /min de concentración/ });
+    expect(days).toHaveLength(14);
+    expect(days[13]).toHaveAccessibleName(/70 min/);
+    expect(new Set(days.map(cell => cell.getAttribute("aria-label"))).size).toBe(days.length);
   },
 );

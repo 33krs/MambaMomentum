@@ -29,11 +29,11 @@ export default function WeeklyVolumeChart({ data }: { data: VolumePoint[] }) {
   return (
     <ResponsiveContainer width="100%" height={280}>
       <BarChart data={chartData} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
-        <CartesianGrid strokeDasharray="3 3" stroke="var(--line)" />
+        <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="var(--line)" />
         <XAxis dataKey="week" tick={{ fontSize: 12, fill: "var(--muted)" }} />
-        <YAxis tick={{ fontSize: 12, fill: "var(--muted)" }} />
+        <YAxis width={44} tick={{ fontSize: 12, fill: "var(--muted)" }} />
         <Tooltip itemStyle={{ color: "var(--ink)" }} contentStyle={tooltipStyle} />
-        <Bar dataKey="series" fill="var(--training)" radius={[4, 4, 0, 0]} name="Series totales" />
+        <Bar isAnimationActive={false} dataKey="series" fill="var(--training)" radius={[4, 4, 0, 0]} name="Series totales" />
       </BarChart>
     </ResponsiveContainer>
   );

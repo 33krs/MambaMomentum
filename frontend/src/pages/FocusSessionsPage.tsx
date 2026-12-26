@@ -1,20 +1,21 @@
+import LoadError from "../components/ui/LoadError";
 import { localDateValue } from "../utils/calendar";
 import axios from "axios";
 import { useEffect, useState, type FormEvent } from "react";
 
 import { createFocusSession, deleteFocusSession, listFocusSessions } from "../api/focusSessions";
 import FocusTimer from "../components/FocusTimer";
-import Card from "../components/ui/Card";
+import Button from "../components/ui/Button";
+import Field from "../components/ui/Field";
 import { useCategories } from "../context/CategoriesContext";
 import type { FocusSession } from "../types";
-
-const inputClass =
-  "rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100";
 
 export default function FocusSessionsPage() {
   const { categories, addCategory, renameCategory, removeCategory } = useCategories();
   const [sessions, setSessions] = useState<FocusSession[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [deleteFailed, setDeleteFailed] = useState(false);
   const [category, setCategory] = useState(categories[0]);
   const [date, setDate] = useState(() => localDateValue());
   const [minutes, setMinutes] = useState(25);
@@ -33,8 +34,10 @@ export default function FocusSessionsPage() {
 
   function loadSessions() {
     setIsLoading(true);
+    setLoadError(null);
     listFocusSessions()
       .then(setSessions)
+      .catch(() => setLoadError("No se pudo cargar el historial de concentración."))
       .finally(() => setIsLoading(false));
   }
 
@@ -66,8 +69,13 @@ export default function FocusSessionsPage() {
   }
 
   async function handleDelete(id: number) {
-    await deleteFocusSession(id);
-    loadSessions();
+    setDeleteFailed(false);
+    try {
+      await deleteFocusSession(id);
+      loadSessions();
+    } catch {
+      setDeleteFailed(true);
+    }
   }
 
   function handleAddCategory(event: FormEvent) {
@@ -89,187 +97,111 @@ export default function FocusSessionsPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Bloques de concentración</h1>
-        <p className="text-sm text-slate-500 dark:text-slate-400">Registra tus sesiones de trabajo profundo</p>
-      </div>
-
-      <Card title="Temporizador">
+    <div className="pb-6">
+      <h1 className="mb-6 text-3xl font-bold tracking-tight sm:text-4xl">Concentración</h1>
+      <div className="grid items-start gap-6 lg:grid-cols-[1.2fr_1fr] lg:gap-12">
         <FocusTimer onLogged={loadSessions} />
-      </Card>
+        <div className="min-w-0">
+          <details className="border-b border-line">
+            <summary className="cursor-pointer py-4 font-semibold">Registrar bloque manual</summary>
+            <form onSubmit={handleSubmit} className="grid gap-4 pb-5 sm:grid-cols-2">
+              <label className="min-w-0 text-sm font-semibold">
+                Categoría
+                <select value={category} onChange={event => setCategory(event.target.value)}
+                  className="mt-2 block min-h-11 w-full rounded-lg border border-muted bg-surface px-3 text-base font-normal">
+                  {categories.map(name => <option key={name}>{name}</option>)}
+                </select>
+              </label>
+              <Field label="Fecha" type="date" required value={date} onChange={event => setDate(event.target.value)} />
+              <Field label="Minutos" type="number" required min={1} value={minutes}
+                onChange={event => setMinutes(Number(event.target.value))} />
+              <Field label="Notas" placeholder="Opcional" value={notes} onChange={event => setNotes(event.target.value)} />
+              {error && <p role="alert" className="text-sm text-danger sm:col-span-2">{error}</p>}
+              <Button type="submit" variant="secondary">Guardar bloque</Button>
+            </form>
+          </details>
 
-      <Card title="Categorías">
-        <form onSubmit={handleAddCategory} className="flex gap-2">
-          <input
-            type="text"
-            value={newCategoryName}
-            onChange={(e) => setNewCategoryName(e.target.value)}
-            placeholder="Nueva categoría"
-            className={`flex-1 ${inputClass}`}
-          />
-          <button
-            type="submit"
-            className="rounded-md bg-slate-100 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
-          >
-            Añadir
-          </button>
-        </form>
-        <div className="mt-3 flex flex-wrap gap-2">
-          {categories.map((c) =>
-            editingCategory === c ? (
-              <div key={c} className="flex items-center gap-1 rounded-full bg-brand-50 px-2 py-1 dark:bg-brand-900/30">
-                <input
-                  autoFocus
-                  type="text"
-                  value={editingCategoryName}
-                  onChange={(e) => setEditingCategoryName(e.target.value)}
-                  className="w-32 rounded border border-brand-300 px-1.5 py-0.5 text-xs dark:border-brand-700 dark:bg-slate-800 dark:text-slate-100"
-                />
-                <button
-                  onClick={saveEditCategory}
-                  className="text-xs font-medium text-brand-700 hover:underline dark:text-brand-300"
-                >
-                  Guardar
-                </button>
-                <button
-                  onClick={() => setEditingCategory(null)}
-                  className="text-xs font-medium text-slate-500 hover:underline dark:text-slate-400"
-                >
-                  Cancelar
-                </button>
-              </div>
-            ) : (
-              <span
-                key={c}
-                className="flex items-center gap-1.5 rounded-full bg-brand-50 px-3 py-1 text-xs text-brand-700 dark:bg-brand-900/30 dark:text-brand-300"
-              >
-                {c}
-                <button
-                  onClick={() => startEditCategory(c)}
-                  className="text-brand-500 hover:text-brand-800 dark:text-brand-400"
-                  title="Renombrar"
-                >
-                  ✎
-                </button>
-                <button
-                  onClick={() => removeCategory(c)}
-                  disabled={categories.length <= 1}
-                  className="text-brand-500 hover:text-danger disabled:opacity-40 dark:text-brand-400"
-                  title="Eliminar"
-                >
-                  ×
-                </button>
-              </span>
-            ),
-          )}
-        </div>
-      </Card>
-
-      <Card title="Nuevo bloque">
-        <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div>
-            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Categoría</label>
-            <select
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              className={`mt-1 w-full ${inputClass}`}
-            >
-              {categories.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
+          <details className="border-b border-line">
+            <summary className="cursor-pointer py-4 font-semibold">Categorías</summary>
+            <form onSubmit={handleAddCategory} className="mb-3 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
+              <Field label="Nueva categoría" value={newCategoryName} onChange={event => setNewCategoryName(event.target.value)} />
+              <Button type="submit" variant="secondary">Añadir</Button>
+            </form>
+            <ul className="mb-4 text-sm">
+              {categories.map(name => (
+                <li key={name} className="flex flex-wrap items-center gap-x-3 py-1">
+                  {editingCategory === name ? (
+                    <>
+                      <input autoFocus aria-label="Nombre de categoría" value={editingCategoryName}
+                        onChange={event => setEditingCategoryName(event.target.value)}
+                        className="min-h-11 w-32 flex-auto rounded-lg border border-muted px-3 text-base" />
+                      <button className="min-h-11 font-semibold text-accent" onClick={saveEditCategory}>Guardar</button>
+                      <button className="min-h-11 text-muted" onClick={() => setEditingCategory(null)}>Cancelar</button>
+                    </>
+                  ) : (
+                    <>
+                      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{name}</span>
+                      <button aria-label={`Renombrar ${name}`} className="min-h-11 font-semibold text-accent hover:underline"
+                        onClick={() => startEditCategory(name)}>Renombrar</button>
+                      <button aria-label={`Eliminar categoría ${name}`} disabled={categories.length <= 1}
+                        className="min-h-11 text-danger hover:underline disabled:opacity-50" onClick={() => removeCategory(name)}>Eliminar</button>
+                    </>
+                  )}
+                </li>
               ))}
-            </select>
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Fecha</label>
-            <input
-              type="date"
-              required
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-              className={`mt-1 w-full ${inputClass}`}
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Minutos</label>
-            <input
-              type="number"
-              min={1}
-              required
-              value={minutes}
-              onChange={(e) => setMinutes(Number(e.target.value))}
-              className={`mt-1 w-full ${inputClass}`}
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">Notas</label>
-            <input
-              type="text"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              className={`mt-1 w-full ${inputClass}`}
-              placeholder="Opcional"
-            />
-          </div>
-          <div className="sm:col-span-2 lg:col-span-4">
-            {error && <p className="mb-2 text-sm text-danger">{error}</p>}
-            <button
-              type="submit"
-              className="rounded-md bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
-            >
-              Guardar bloque
-            </button>
-          </div>
-        </form>
-      </Card>
+            </ul>
+          </details>
 
-      <Card title="Historial">
-        {isLoading ? (
-          <p className="text-slate-500 dark:text-slate-400">Cargando…</p>
-        ) : sessions.length === 0 ? (
-          <p className="text-slate-500 dark:text-slate-400">Aún no has registrado bloques de concentración.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-slate-200 text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                  <th className="py-2 pr-4">Categoría</th>
-                  <th className="py-2 pr-4">Inicio</th>
-                  <th className="py-2 pr-4">Fin</th>
-                  <th className="py-2 pr-4">Duración</th>
-                  <th className="py-2 pr-4">Notas</th>
-                  <th className="py-2 pr-4"></th>
-                </tr>
-              </thead>
-              <tbody>
-                {sessions.map((session) => (
-                  <tr key={session.id} className="border-b border-slate-100 dark:border-slate-800">
-                    <td className="py-2 pr-4 font-medium text-slate-800 dark:text-slate-100">{session.category}</td>
-                    <td className="py-2 pr-4 text-slate-600 dark:text-slate-300">
-                      {new Date(session.start_time).toLocaleString("es-ES")}
-                    </td>
-                    <td className="py-2 pr-4 text-slate-600 dark:text-slate-300">
-                      {new Date(session.end_time).toLocaleString("es-ES")}
-                    </td>
-                    <td className="py-2 pr-4 text-slate-600 dark:text-slate-300">{session.duration_minutes} min</td>
-                    <td className="py-2 pr-4 text-slate-500 dark:text-slate-400">{session.notes || "—"}</td>
-                    <td className="py-2 pr-4 text-right">
-                      <button
-                        onClick={() => handleDelete(session.id)}
-                        className="text-xs font-medium text-danger hover:underline"
-                      >
-                        Eliminar
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
+          <section aria-labelledby="history-title" className="mt-8">
+            <h2 id="history-title" className="mb-2 text-xl font-bold tracking-tight">Historial</h2>
+            {deleteFailed && <p role="alert" className="mb-3 text-sm text-danger">No se pudo eliminar el bloque. Vuelve a intentarlo.</p>}
+            {isLoading ? (
+              <p role="status" className="text-muted">Cargando historial…</p>
+            ) : loadError ? (
+              <LoadError message={loadError} onRetry={loadSessions} />
+            ) : sessions.length === 0 ? (
+              <p className="text-muted">Aún no has registrado bloques de concentración.</p>
+            ) : (
+              <ul className="divide-y divide-line">
+                {sessions.map(session => <HistoryEntry key={session.id} session={session} onDelete={handleDelete} />)}
+              </ul>
+            )}
+          </section>
+        </div>
+      </div>
     </div>
+  );
+}
+
+const day = new Intl.DateTimeFormat("es-CL", { day: "numeric", month: "short", year: "numeric" });
+const time = new Intl.DateTimeFormat("es-CL", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+
+function HistoryEntry({ session, onDelete }: { session: FocusSession; onDelete: (id: number) => void }) {
+  const start = new Date(session.start_time);
+  const end = new Date(session.end_time);
+  const crossesMidnight = localDateValue(start) !== localDateValue(end);
+
+  return (
+    <li className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 py-3 text-sm">
+      <div className="min-w-0 [overflow-wrap:anywhere]">
+        <p className="font-semibold">{session.category}</p>
+        <p className="mt-1 tabular-nums text-muted">
+          <time className="inline-block" dateTime={session.start_time}>{day.format(start)} · {time.format(start)}</time>
+          {" – "}
+          <time className="inline-block" dateTime={session.end_time}>{crossesMidnight && `${day.format(end)} · `}{time.format(end)}</time>
+        </p>
+      </div>
+      <strong className="tabular-nums">{session.duration_minutes} min</strong>
+      <button
+        aria-label={`Eliminar bloque de ${session.category}, ${day.format(start)} a las ${time.format(start)}`}
+        onClick={() => onDelete(session.id)}
+        className="grid size-11 place-items-center rounded-lg text-muted hover:bg-surface hover:text-danger"
+      >
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" stroke="currentColor" strokeWidth="1.7" fill="none" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7" />
+        </svg>
+      </button>
+      {session.notes && <p className="col-span-full mt-1 text-muted [overflow-wrap:anywhere]">{session.notes}</p>}
+    </li>
   );
 }

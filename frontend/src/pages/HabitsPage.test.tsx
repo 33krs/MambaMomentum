@@ -84,6 +84,56 @@ describe("HabitsPage", () => {
     expect(screen.getByText("3 completados de 6 posibles")).toBeInTheDocument();
   });
 
+  it("marks and unmarks an individual week cell in one click without replacing the grid", async () => {
+    mockInitialLoad();
+    mockedApi.markHabit.mockImplementationOnce(async () => {
+      mockedApi.listHabits.mockResolvedValue([makeHabit({ logs: [{ id: 1, habit_id: 1, date: "2026-09-16", created_at: "2026-09-16T12:00:00Z" }] })]);
+    });
+    mockedApi.unmarkHabit.mockImplementationOnce(async () => {
+      mockedApi.listHabits.mockResolvedValue([makeHabit()]);
+    });
+    renderPage();
+    const cell = await screen.findByRole("button", { name: "Marcar Leer: 16 de septiembre de 2026" });
+    expect(cell).toHaveAttribute("aria-pressed", "false");
+    cell.focus();
+    fireEvent.click(cell);
+    await waitFor(() => expect(mockedApi.markHabit).toHaveBeenCalledWith(1, "2026-09-16"));
+    await waitFor(() => expect(cell).toHaveAttribute("aria-pressed", "true"));
+    expect(cell).toHaveFocus();
+    fireEvent.click(cell);
+    await waitFor(() => expect(mockedApi.unmarkHabit).toHaveBeenCalledWith(1, "2026-09-16"));
+    await waitFor(() => expect(cell).toHaveAttribute("aria-pressed", "false"));
+  });
+
+  it("shows seven dated cells, identifies business today, and disables future days", async () => {
+    mockInitialLoad();
+    renderPage();
+    const today = await screen.findByRole("button", { name: "Marcar Leer: 19 de septiembre de 2026" });
+    expect(today).toHaveAttribute("aria-current", "date");
+    const future = screen.getByRole("button", { name: "Marcar Leer: 20 de septiembre de 2026" });
+    expect(future).toBeDisabled();
+    expect(screen.getAllByRole("button", { name: /^Marcar Leer:/ })).toHaveLength(7);
+    fireEvent.click(today);
+    await waitFor(() => expect(mockedApi.markHabit).toHaveBeenCalledWith(1));
+  });
+
+  it("retains marked dates at the year boundary and disables future cells", async () => {
+    mockInitialLoad([makeHabit({
+      logs: [{ id: 1, habit_id: 1, date: "2026-12-29", created_at: "2026-12-29T12:00:00Z" }],
+    })]);
+    mockedApi.fetchHabitStats.mockResolvedValue({
+      ...stats, start: "2026-12-28", end: "2026-12-31", elapsed_days: 4,
+      completed: 1, percentage: 25, current_streak_days: 0,
+    });
+    renderPage();
+    const marked = await screen.findByRole("button", { name: "Desmarcar Leer: 29 de diciembre de 2026" });
+    expect(marked).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Marcar Leer: 1 de enero de 2027" })).toBeDisabled();
+    fireEvent.click(marked);
+    await waitFor(() => expect(mockedApi.unmarkHabit).toHaveBeenCalledWith(1, "2026-12-29"));
+    expect(mockedApi.markHabit).not.toHaveBeenCalled();
+  });
+
   it("creates a habit from the labelled form", async () => {
     mockInitialLoad();
     mockedApi.createHabit.mockResolvedValueOnce(makeHabit({ id: 2, name: "Meditar" }));
@@ -105,7 +155,7 @@ describe("HabitsPage", () => {
     await screen.findByText("Leer");
 
     fireEvent.change(screen.getByLabelText("Fecha a registrar"), { target: { value: "2026-09-16" } });
-    fireEvent.click(within(screen.getByLabelText("Hábitos activos")).getByRole("button", { name: "Marcar" }));
+    fireEvent.click(within(screen.getByLabelText("Hábitos activos")).getByRole("button", { name: "Marcar Leer: 16 de septiembre de 2026" }));
 
     await waitFor(() => expect(mockedApi.markHabit).toHaveBeenCalledWith(1, "2026-09-16"));
   });
@@ -118,8 +168,43 @@ describe("HabitsPage", () => {
 
     fireEvent.change(screen.getByLabelText("Fecha a registrar"), { target: { value: "2026-09-20" } });
 
-    expect(within(screen.getByLabelText("Hábitos activos")).getByRole("button", { name: "Marcar" })).toBeDisabled();
+    expect(within(screen.getByLabelText("Hábitos activos")).getByRole("button", { name: "Marcar Leer: 20 de septiembre de 2026" })).toBeDisabled();
     expect(mockedApi.markHabit).not.toHaveBeenCalled();
+  });
+
+  it("navigates previous weeks and keeps the API summary on the current week", async () => {
+    mockInitialLoad();
+    renderPage();
+    await screen.findByText("Leer");
+    expect(screen.getByRole("button", { name: "Semana siguiente" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Semana anterior" }));
+    expect(screen.getByRole("button", { name: "Marcar Leer: 7 de septiembre de 2026" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Semana siguiente" })).toBeEnabled();
+    expect(screen.getByText("3 completados de 6 posibles")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Marcar Leer: 7 de septiembre de 2026" }));
+    await waitFor(() => expect(mockedApi.markHabit).toHaveBeenCalledWith(1, "2026-09-07"));
+    fireEvent.click(screen.getByRole("button", { name: "Esta semana" }));
+    expect(screen.getByRole("button", { name: "Marcar Leer: 19 de septiembre de 2026" })).toHaveAttribute("aria-current", "date");
+  });
+
+  it("keeps the saved state and allows retry when marking fails", async () => {
+    mockInitialLoad();
+    mockedApi.markHabit.mockRejectedValueOnce(new Error("Request failed"));
+    renderPage();
+    const cell = await screen.findByRole("button", { name: "Marcar Leer: 16 de septiembre de 2026" });
+    fireEvent.click(cell);
+    expect(await screen.findByRole("alert")).toHaveTextContent("No se pudo actualizar el registro");
+    expect(cell).toHaveAttribute("aria-pressed", "false");
+    expect(cell).not.toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(cell);
+    await waitFor(() => expect(mockedApi.markHabit).toHaveBeenCalledTimes(2));
+  });
+
+  it("reactivates an archived habit", async () => {
+    mockInitialLoad([makeHabit({ status: "archived" })]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Reactivar" }));
+    await waitFor(() => expect(mockedApi.updateHabit).toHaveBeenCalledWith(1, { status: "active" }));
   });
 
   it("edits and archives habits through accessible controls", async () => {
@@ -183,4 +268,16 @@ describe("HabitsPage", () => {
     expect(await within(dialog).findByRole("alert")).toHaveTextContent("No se pudo actualizar el hábito");
     expect(within(dialog).getByRole("button", { name: "Guardar cambios" })).toBeEnabled();
   });
+});
+
+it("retries the week without presenting a failed request as an empty habit list", async () => {
+  mockInitialLoad();
+  mockedApi.listHabits.mockRejectedValueOnce(new Error("offline"));
+  renderPage();
+  expect(await screen.findByRole("alert")).toHaveTextContent("cargar los hábitos");
+  expect(screen.queryByText(/Todavía no tienes hábitos/)).toBeNull();
+  expect(screen.queryByText(/Crea un hábito activo/)).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+  expect(await screen.findByText("Leer")).toBeVisible();
+  expect(screen.queryByRole("alert")).toBeNull();
 });

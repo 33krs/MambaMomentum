@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import { createFocusSession } from "../api/focusSessions";
 import { useCategories } from "../context/CategoriesContext";
 import { playChime, unlockAudio } from "../utils/chime";
+import Button from "./ui/Button";
+import Field from "./ui/Field";
 
 type Mode = "pomodoro" | "stopwatch";
 type Phase = "work" | "break";
@@ -140,112 +142,104 @@ export default function FocusTimer({ onLogged }: { onLogged: () => void }) {
     setPhaseStartedAt(null);
   }
 
+  const countdown = mode === "pomodoro";
+  const duration = phase === "work" ? workMinutes : breakMinutes;
+  const progress = 1 - secondsLeft / (duration * 60);
+  const clock = formatTime(countdown ? secondsLeft : elapsedSeconds);
+
   return (
-    <div className="space-y-4">
-      <div className="flex gap-2">
-        {(["pomodoro", "stopwatch"] as Mode[]).map((m) => (
+    <section aria-label="Temporizador" className="[container-type:inline-size] min-w-0 rounded-2xl border border-line bg-surface p-4 sm:p-8">
+      <div role="group" aria-label="Modo del temporizador" className="mx-auto flex max-w-sm rounded-xl bg-canvas p-1">
+        {(["pomodoro", "stopwatch"] as const).map((option) => (
           <button
-            key={m}
-            onClick={() => handleModeChange(m)}
-            className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
-              mode === m
-                ? "bg-brand-50 text-brand-700 dark:bg-brand-900/40 dark:text-brand-300"
-                : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
-            }`}
+            key={option}
+            type="button"
+            aria-pressed={mode === option}
+            disabled={running && mode === option}
+            onClick={() => handleModeChange(option)}
+            className="min-h-11 flex-1 rounded-lg px-1 text-sm font-medium text-muted hover:text-ink aria-pressed:bg-surface aria-pressed:font-bold aria-pressed:text-accent aria-pressed:shadow-sm"
           >
-            {m === "pomodoro" ? "Pomodoro" : "Cronómetro libre"}
+            {option === "pomodoro" ? "Pomodoro" : "Cronómetro libre"}
           </button>
         ))}
       </div>
 
-      {mode === "pomodoro" && (
-        <div className="space-y-3">
-          <div className="flex flex-wrap gap-2">
-            {PRESETS.map((preset) => (
+      <div className="mx-auto max-w-lg py-8 text-center sm:py-12">
+        <p role="status" className="font-medium text-muted">
+          {!running ? "Listo para empezar" : countdown && phase === "break" ? "Descansando" : "Trabajando"}
+        </p>
+        <p
+          role="timer"
+          aria-label={countdown ? "Tiempo restante" : "Tiempo transcurrido"}
+          className="timer-digits my-3 text-center font-bold leading-none text-ink"
+          style={{ fontSize: `min(9rem, ${120 / clock.length}cqi)` }}
+        >
+          {clock}
+        </p>
+        {countdown && (
+          <div aria-hidden="true" className="mx-auto mt-6 max-w-md">
+            <div className="relative h-1 rounded-full bg-line">
+              <div className="h-full rounded-full bg-accent" style={{ width: `${progress * 100}%` }} />
+              <span className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent" style={{ left: `${progress * 100}%` }} />
+            </div>
+            <div className="mt-1 flex justify-between">
+              {Array.from({ length: 41 }, (_, index) => (
+                <span key={index} className={`w-px bg-muted ${index % 5 ? "h-1 opacity-40" : "h-2"}`} />
+              ))}
+            </div>
+            <div className="mt-1 flex justify-between text-xs tabular-nums text-muted">
+              <span>0 min</span><span>{duration} min</span>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="mx-auto grid max-w-md gap-3 sm:grid-cols-2">
+        <select
+          aria-label="Categoría del temporizador"
+          value={category}
+          onChange={(event) => setCategory(event.target.value)}
+          disabled={running}
+          className="min-h-12 w-full min-w-0 rounded-lg border border-muted bg-surface px-3 text-base text-ink disabled:text-muted"
+        >
+          {categories.map(name => <option key={name}>{name}</option>)}
+        </select>
+        <Button onClick={running ? handleStop : handleStart} className="min-h-12">
+          <svg aria-hidden="true" viewBox="0 0 20 20" width="18" height="18" fill="currentColor">
+            {running ? <rect x="4" y="4" width="12" height="12" rx="2" /> : <path d="M5 3L17 10 5 17Z" />}
+          </svg>
+          {running ? "Detener" : "Iniciar"}
+        </Button>
+      </div>
+      {statusMessage && <p role="status" className="mt-4 text-center text-sm text-muted">{statusMessage}</p>}
+
+      {countdown && (
+        <details className="mt-6 border-t border-line pt-2">
+          <summary className="cursor-pointer py-3 text-sm font-semibold">
+            <span>Duración</span>
+            <span className="ml-2 font-normal text-muted">{workMinutes} min de foco · {breakMinutes} min de descanso</span>
+          </summary>
+          <div className="mt-2 grid grid-cols-4 gap-2" role="group" aria-label="Minutos de trabajo y descanso">
+            {PRESETS.map(preset => (
               <button
                 key={preset.label}
                 onClick={() => applyPreset(preset)}
                 disabled={running}
-                className={`rounded-md border px-3 py-1 text-xs font-medium disabled:opacity-50 ${
-                  workMinutes === preset.work && breakMinutes === preset.break
-                    ? "border-brand-500 bg-brand-50 text-brand-700 dark:bg-brand-900/40 dark:text-brand-300"
-                    : "border-slate-300 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-                }`}
+                aria-pressed={workMinutes === preset.work && breakMinutes === preset.break}
+                className="min-h-11 rounded-lg border border-line text-sm tabular-nums hover:bg-canvas disabled:opacity-60 aria-pressed:border-accent aria-pressed:bg-accent-soft aria-pressed:font-bold aria-pressed:text-accent"
               >
                 {preset.label}
               </button>
             ))}
           </div>
-          <div className="flex flex-wrap items-center gap-4 text-sm">
-            <label className="flex items-center gap-2">
-              Trabajo (min)
-              <input
-                type="number"
-                min={1}
-                value={workMinutes}
-                disabled={running}
-                onChange={(e) => setWorkMinutes(Math.max(1, Number(e.target.value)))}
-                className="w-16 rounded-md border border-slate-300 px-2 py-1 text-sm disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-              />
-            </label>
-            <label className="flex items-center gap-2">
-              Descanso (min)
-              <input
-                type="number"
-                min={1}
-                value={breakMinutes}
-                disabled={running}
-                onChange={(e) => setBreakMinutes(Math.max(1, Number(e.target.value)))}
-                className="w-16 rounded-md border border-slate-300 px-2 py-1 text-sm disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-              />
-            </label>
+          <div className="mt-4 grid grid-cols-2 gap-3">
+            <Field label="Trabajo (min)" type="number" min={1} value={workMinutes} disabled={running}
+              onChange={event => setWorkMinutes(Math.max(1, Number(event.target.value)))} />
+            <Field label="Descanso (min)" type="number" min={1} value={breakMinutes} disabled={running}
+              onChange={event => setBreakMinutes(Math.max(1, Number(event.target.value)))} />
           </div>
-          <p className="text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
-            {running ? (phase === "work" ? "Trabajando" : "Descansando") : "Listo para empezar"}
-          </p>
-          <p className="timer-digits text-4xl font-bold text-ink">
-            {formatTime(secondsLeft)}
-          </p>
-        </div>
+        </details>
       )}
-
-      {mode === "stopwatch" && (
-        <p className="timer-digits text-4xl font-bold text-ink">
-          {formatTime(elapsedSeconds)}
-        </p>
-      )}
-
-      <div className="flex flex-wrap items-center gap-3">
-        <select
-          value={category}
-          onChange={(e) => setCategory(e.target.value)}
-          disabled={running}
-          className="rounded-md border border-slate-300 px-3 py-2 text-sm disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-        >
-          {categories.map((c) => (
-            <option key={c} value={c}>
-              {c}
-            </option>
-          ))}
-        </select>
-        {running ? (
-          <button
-            onClick={handleStop}
-            className="rounded-md bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700"
-          >
-            Detener
-          </button>
-        ) : (
-          <button
-            onClick={handleStart}
-            className="rounded-md bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
-          >
-            Iniciar
-          </button>
-        )}
-      </div>
-
-      {statusMessage && <p className="text-sm text-slate-500 dark:text-slate-400">{statusMessage}</p>}
-    </div>
+    </section>
   );
 }
