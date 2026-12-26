@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as habitsApi from "../api/habits";
 import type { Habit, HabitStats } from "../types";
@@ -17,6 +17,20 @@ vi.mock("../api/habits", () => ({
 }));
 
 const mockedApi = vi.mocked(habitsApi, true);
+const originalShowModal = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "showModal");
+const originalClose = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, "close");
+
+beforeAll(() => {
+  Object.defineProperty(HTMLDialogElement.prototype, "showModal", { configurable: true, value() { this.setAttribute("open", ""); } });
+  Object.defineProperty(HTMLDialogElement.prototype, "close", { configurable: true, value() { this.removeAttribute("open"); } });
+});
+
+afterAll(() => {
+  if (originalShowModal) Object.defineProperty(HTMLDialogElement.prototype, "showModal", originalShowModal);
+  else Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
+  if (originalClose) Object.defineProperty(HTMLDialogElement.prototype, "close", originalClose);
+  else Reflect.deleteProperty(HTMLDialogElement.prototype, "close");
+});
 
 const stats: HabitStats = {
   start: "2026-09-14",
@@ -138,10 +152,35 @@ describe("HabitsPage", () => {
     fireEvent.click(editButton);
     const dialog = screen.getByRole("dialog");
 
+    expect(dialog.tagName).toBe("DIALOG");
     expect(within(dialog).getByLabelText("Nombre del hábito")).toHaveFocus();
-    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent(dialog, new Event("cancel", { cancelable: true }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(editButton).toHaveFocus();
+  });
+
+  it("restores the actual edit trigger when multiple habits exist", async () => {
+    mockInitialLoad([makeHabit(), makeHabit({ id: 2, name: "Caminar" })]);
+    renderPage();
+    await screen.findByText("Caminar");
+    const trigger = screen.getAllByRole("button", { name: "Editar" })[0];
+    trigger.focus();
+    fireEvent.click(trigger);
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancelar" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+  });
+
+  it("keeps failed edit feedback inside the modal", async () => {
+    mockInitialLoad();
+    mockedApi.updateHabit.mockRejectedValueOnce(new Error("Request failed"));
+    renderPage();
+    await screen.findByText("Leer");
+    fireEvent.click(screen.getByRole("button", { name: "Editar" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Guardar cambios" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("No se pudo actualizar el hábito");
+    expect(within(dialog).getByRole("button", { name: "Guardar cambios" })).toBeEnabled();
   });
 });
